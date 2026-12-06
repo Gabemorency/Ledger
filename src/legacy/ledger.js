@@ -2653,12 +2653,19 @@ document.getElementById('app').addEventListener('click',e=>{
     confirmBox('Delete this entry?',[`${esc(x.vendor||KIND_LABEL[x.kind]||'Entry')}, ${money(x.amount,true)} on ${fmtD(x.date)}`,'Account balances will be adjusted back'].concat(lk.length?[`The ${lk.map(y=>(KIND_LABEL[y.kind]||'linked entry').toLowerCase()).join(' and ')} that goes with it is deleted too`]:[]),'Delete entry',()=>{UI.txOpen=null;removeTx(x);logIt(['Deleted '+(x.vendor||KIND_LABEL[x.kind]||'entry')+', '+money(x.amount,true)+' on '+fmtD(x.date)]);render();toast('Entry deleted',()=>{restoreTx(x);logIt(['Restored '+(x.vendor||'entry')]);render();toast('Entry restored')})},{danger:true,word:'delete'});return}
   if(t.dataset.payfixed){
     const f=S.fixed.find(x=>x.id===t.dataset.payfixed);const amt=fixedOwe(f);
-    confirmBox('Pay '+esc(f.name)+'?',[`From ${esc(aName(f.acct))}`+(f.to?` to ${esc(aName(f.to))}`:''),'Change the amount if this month\u2019s bill was different'],'Mark paid',v=>{
+    /* pay from the account the cost uses, or straight out of a savings bucket */
+    const bs=bucketSources(),opts=[[f.acct,`${aName(f.acct)} (where it’s paid from)`]].concat(bs.map(x=>[x.id,`${x.label}, ${money(x.max,true)}`]));
+    confirmBox('Pay '+esc(f.name)+'?',[`Paid to ${esc(f.to?aName(f.to):f.name)}`,'Change the amount if this month\u2019s bill was different'],'Mark paid',(v,sv)=>{
       if(!(v>0)){toast('Enter the amount paid');return}
+      const src=sv||f.acct,fromB=src.startsWith('g:');
+      if(fromB){const g=goal(src.slice(2));if(!g||v>g.saved+0.004){toast(`${g?g.name:'That bucket'} only has ${money(g?g.saved:0,true)}`);return}}
       const base=Object.assign({date:todayISO,vendor:f.name,amount:r2(v),kind:'fixed',fixedId:f.id,acct:f.acct},f.to?{to:f.to}:{});
-      {const g=guardTx([base]);if(g){toast(g);return}}
-      let nt,note='';if(f.to&&acct(f.to).type==='debt'){const r=payDebt(base);if(r.err){toast(r.err);return}nt=r.tx;note=r.note}else nt=addTx(base);
-      render();toast(`${f.name} paid from ${aName(f.acct)}.`+note,()=>{removeTx(nt);render();toast(f.name+' marked unpaid')})},{input:{label:'Amount paid',value:amt}});return}
+      const made=fromB?takeFrom(src,r2(v),f.acct,'Pay '+f.name):[];
+      {const g=guardTx([base]);if(g){made.slice().reverse().forEach(x=>removeTx(x));toast(g);return}}
+      let nt,note='';if(f.to&&acct(f.to).type==='debt'){const r=payDebt(base);if(r.err){made.slice().reverse().forEach(x=>removeTx(x));toast(r.err);return}nt=r.tx;note=r.note}else nt=addTx(base);
+      if(fromB)logIt([`Paid ${f.name} (${money(v,true)}) from ${srcName(src)}`]);
+      render();toast(`${f.name} paid from ${fromB?srcName(src):aName(f.acct)}.`+note+(fromB&&srcAcct(src)!==f.acct?` Move the money from ${aName(srcAcct(src))} to ${aName(f.acct)} in your bank too.`:''),()=>{removeTx(nt);made.slice().reverse().forEach(x=>removeTx(x));render();toast(f.name+' marked unpaid')})},
+      Object.assign({input:{label:'Amount paid',value:amt}},bs.length?{select:{label:'Pay from',options:opts}}:{}));return}
   if(t.dataset.payold){
     const f=S.fixed.find(x=>x.id===t.dataset.payold),m=t.dataset.m,amt=fixedOwe(f,m);
     const last=new Date(mDate(m).getFullYear(),mDate(m).getMonth()+1,0).getDate(),dd=Math.min(f.day||last,last);
