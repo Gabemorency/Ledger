@@ -688,14 +688,14 @@ function addPanel(g){
 function spendPanel(g){
   const opts=[[g.acct,`${aName(g.acct)} (where it’s kept)`]].concat(liveAccts().filter(a=>a.pay&&a.id!==g.acct).map(a=>[a.id,a.name]));
   return `<div class="inpanel">
-    <p class="lbl" style="margin:0">Spend from ${esc(g.name)}</p>
+    <p class="lbl" style="margin:0">Pay from ${esc(g.name)}</p>
     <div class="two"><label class="field"><span>Amount (${money(g.saved,true)} in it)</span><input type="number" inputmode="decimal" id="spAmt" placeholder="0"></label>
     <label class="field"><span>Date</span><input type="date" id="spDate" value="${todayISO}" max="${todayISO}"></label></div>
     <label class="field"><span>What was it?</span><input type="text" id="spWhat" placeholder="e.g. Oil change"></label>
     <label class="field"><span>Paid with</span><select id="spWith">${opts.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('')}</select></label>
     <label class="checkrow" id="spMoveRow" hidden><input type="checkbox" id="spMove" checked> Also record moving the money from ${esc(aName(g.acct))} to cover it</label>
     <p class="sub" style="font-size:13px;margin:4px 0 10px">Comes out of this bucket, not your monthly budgets.</p>
-    <div class="actions"><button class="btn ghost small" data-act="cancel">Cancel</button><button class="btn small" data-act="doSpend" data-id="${g.id}" style="flex:1">Spend it</button></div></div>`;
+    <div class="actions"><button class="btn ghost small" data-act="cancel">Cancel</button><button class="btn small" data-act="doSpend" data-id="${g.id}" style="flex:1">Pay</button></div></div>`;
 }
 function moveTargets(g){
   const fam=new Set(isParent(g)?family(g).map(x=>x.id):[g.id]);
@@ -787,7 +787,7 @@ function childRow(c,par){
     ${open||`<div class="actions">
       ${short>0.004?`<button class="btn small" data-act="fill" data-id="${c.id}" ${par.saved>0.004?'':'disabled'}>Fill from fund${par.saved>0.004?` (${money(Math.min(short,par.saved))})`:''}</button>`:''}
       ${soonOrFunded(c,k)?`<button class="btn small ${short>0.004?'ghost':''}" data-act="bought" data-id="${c.id}">Mark paid</button>`:''}
-      ${c.saved>0.004?`<button class="btn small ghost" data-act="spendFrom" data-id="${c.id}">Spend</button>`:''}
+      ${c.saved>0.004?`<button class="btn small ghost" data-act="spendFrom" data-id="${c.id}">Pay</button>`:''}
       <button class="btn small ghost" data-act="more" data-id="${c.id}" aria-expanded="${UI.more===c.id}">More</button>
     </div>
     ${UI.more===c.id?`<div class="actions">
@@ -807,13 +807,13 @@ V.goals=()=>{
     if(UI.editGoal===g.id)return editPanel(g,acctOpts);
     if(isBucket(g))return `<div class="goal bucket"><div class="gtop"><h3>${esc(g.name)}</h3><b class="num bamt">${money(g.saved)}</b></div>
       ${g.target>0?`<p class="sub num" style="font-size:13px;margin:0"><b style="color:var(--ink)">${money(g.saved)} of ${money(g.target)}</b> · ${g.saved>=g.target-0.004?'Full':`${money(g.target-g.saved)} to go`}</p><div class="bar"><i style="width:${Math.min(100,g.saved/g.target*100)}%"></i></div>`:''}${monthLine(g)}
-      ${panels(g)||`<div class="actions"><button class="btn small" data-act="addTo" data-id="${g.id}">Add money</button>${g.saved>0.004?`<button class="btn small" data-act="spendFrom" data-id="${g.id}">Spend</button>`:''}<button class="btn small ghost" data-act="more" data-id="${g.id}" aria-expanded="${UI.more===g.id}">More</button></div>
+      ${panels(g)||`<div class="actions"><button class="btn small" data-act="addTo" data-id="${g.id}">Add money</button>${g.saved>0.004?`<button class="btn small" data-act="spendFrom" data-id="${g.id}">Pay</button>`:''}<button class="btn small ghost" data-act="more" data-id="${g.id}" aria-expanded="${UI.more===g.id}">More</button></div>
       ${UI.more===g.id?`<div class="actions">${g.saved>0.004?`<button class="btn small ghost" data-act="moveFrom" data-id="${g.id}">Move money</button>`:''}<button class="btn small ghost" data-act="gHist" data-id="${g.id}">History</button>${pinBtn('goal:'+g.id,g.name)}<button class="btn small ghost" data-act="editGoal" data-id="${g.id}">Edit</button></div>`:''}`}</div>`;
     const k=goalInfo(g),pl=P.goals.find(x=>x.g.id===g.id),due=shortD(g.date),past=new Date(g.date+'T00:00')<now;
     const actions=`<div class="actions">
         ${isParent(g)?(liveKids(g).length?`<button class="btn small" data-act="addTo" data-id="${g.id}">Add money</button>`:`<button class="btn small" data-act="complete" data-id="${g.id}">Mark complete</button><button class="btn small ghost" data-act="addTo" data-id="${g.id}">Add money</button>`)
           :soonOrFunded(g,k)?`<button class="btn small" data-act="bought" data-id="${g.id}">Mark as bought</button>${k.status!=='funded'?`<button class="btn small ghost" data-act="addTo" data-id="${g.id}">Add money</button>`:''}`:`<button class="btn small" data-act="addTo" data-id="${g.id}">Add money</button>`}
-        ${!isParent(g)&&g.saved>0.004?`<button class="btn small ghost" data-act="spendFrom" data-id="${g.id}">Spend</button>`:''}
+        ${g.saved>0.004?`<button class="btn small ghost" data-act="spendFrom" data-id="${g.id}">Pay</button>`:''}
         <button class="btn small ghost" data-act="more" data-id="${g.id}" aria-expanded="${UI.more===g.id}">More</button>
       </div>
       ${UI.more===g.id?`<div class="actions">
@@ -2759,7 +2759,7 @@ function handleAct(t){
   if(a==='spendFrom'){resetUI();UI.spend=g.id;render();const i=document.getElementById('spAmt');if(i)i.focus();return}
   if(a==='doSpend'){
     const v=r2(parseFloat(document.getElementById('spAmt').value)),what=document.getElementById('spWhat').value.trim(),d=document.getElementById('spDate').value||todayISO,w=document.getElementById('spWith').value,mv=w!==g.acct&&document.getElementById('spMove').checked;
-    if(!(v>0)){toast('Enter what you spent');return}
+    if(!(v>0)){toast('Enter what you paid');return}
     if(v>g.saved+0.004){toast(`${g.name} only has ${money(g.saved,true)} in it`);return}
     if(d>todayISO){toast('Pick today or an earlier date');return}
     if(S.closed.includes(d.slice(0,7))){toast(`${monthName(mDate(d.slice(0,7)))} is closed. Reopen it first.`);return}
@@ -2767,7 +2767,7 @@ function handleAct(t){
     const p=addTx({date:d,vendor:what||g.name,amount:v,kind:'goalbuy',acct:w,goal:g.id,spend:true});
     if(mv)addTx({date:d,kind:'transfer',from:g.acct,to:w,amount:v,link:p.id,note:'Covers '+(what||g.name)});
     logIt([`Spent ${money(v,true)} from ${g.name}${what?' on '+what:''}, paid with ${aName(w)}`+(mv?` (moved from ${aName(g.acct)})`:'')]);
-    resetUI();render();toast(`${money(v,true)} spent from ${g.name}`,()=>{removeTx(p);render();toast('Undone')});return}
+    resetUI();render();toast(`${money(v,true)} paid from ${g.name}`,()=>{removeTx(p);render();toast('Undone')});return}
   if(a==='gHist'){resetUI();UI.gHist=g.id;render();return}
   if(a==='gFix'){const H=goalHistory(g),was=g.saved;if(Math.abs(H.gap)<=0.005)return;
     confirmBox(`Make ${esc(g.name)} ${money(H.sum,true)}?`,[chg('Saved in '+esc(g.name),money(was),money(H.sum)),H.gap>0?`${money(H.gap,true)} goes back to unassigned in ${esc(aName(g.acct))}. Account balances don’t change`:`${money(-H.gap,true)} comes out of unassigned in ${esc(aName(g.acct))}. Account balances don’t change`],'Fix the total',()=>{
