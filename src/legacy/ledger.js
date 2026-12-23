@@ -307,7 +307,7 @@ function saveSplit(v){
   const by={};parts.forEach(p=>by[p.cat]=r2((by[p.cat]||0)+p.amt));const merged=Object.entries(by).map(([cid,amt])=>({cat:cid,amt}));
   if(merged.length<2){A.split=null;document.getElementById('aSave').click();return}
   const M=A.date.slice(0,7),over=merged.filter(p=>cat(p.cat).type==='monthly'&&p.amt>Math.max(0,catLeft(cat(p.cat),M))+0.004);
-  if(over.length){toast(`${over.map(p=>`${cat(p.cat).name} has ${money(Math.max(0,catLeft(cat(p.cat),M)),true)} left`).join(', ')}. Move budget in first (Dashboard → Move budget), or lower ${over.length===1?'that part':'those parts'}.`);return}
+  if(over.length){toast(`${over.map(p=>`${cat(p.cat).name} has ${money(Math.max(0,catLeft(cat(p.cat),M)),true)} left`).join(', ')}. Move money in first (Dashboard → Move between lines), or lower ${over.length===1?'that part':'those parts'}.`);return}
   if(!LOW_OK&&lowBalanceCheck(v))return;
   const gid=id(),vendor=A.vendor.trim()||'Purchase';(S.did=S.did||{}).purchase=true;
   const made=merged.map(p=>addTx({date:A.date,vendor,amount:p.amt,cat:p.cat,kind:'expense',acct:A.acct,split:gid}));
@@ -442,7 +442,7 @@ function homeCards(){
     return `<div class="row crow ${open?'open':''}"><button class="crowbtn" data-catopen="${c.id}" aria-expanded="${open}"><b>${esc(c.name)}</b><span class="num cbig ${l<-0.004?'overtxt':''}">${l>0.004?money(l)+' left':l<-0.004?money(-l)+' over':'Used up'}</span><span class="chev" aria-hidden="true">${open?'▾':'›'}</span></button><div class="bar"><i class="${pctClass(p)}" style="width:${Math.min(100,p)}%"></i></div>
     <p class="cleft num">${money(s)} spent of ${money(B(c))}</p>
     ${open?`<div class="cdet"><div class="cols num"><span>Budgeted ${money(B(c))}${carryOf(c,thisM)?` (incl. ${money(carryOf(c,thisM))} rolled over)`:''}${c.type==='monthly'&&adjOf(c.id,thisM)?` (${adjOf(c.id,thisM)>0?'+':'−'}${money(Math.abs(adjOf(c.id,thisM)))} this month)`:''}</span><span>Spent ${money(s)}</span></div>
-      ${c.type!=='monthly'?'':UI.catMove===c.id?catMoveForm(c):UI.catAdd===c.id?catAddForm(c):`<div class="actions">${catHome(c)?`<button class="btn small" data-act="catAdd" data-cat="${c.id}">Move money in</button>`:''}<button class="btn small ghost" data-act="catMove" data-cat="${c.id}">Move budget from another category</button></div>`}</div>`:''}</div>`};
+      ${c.type!=='monthly'?'':UI.catMove===c.id?catMoveForm(c):UI.catAdd===c.id?catAddForm(c):`<div class="actions">${catHome(c)?`<button class="btn small" data-act="catAdd" data-cat="${c.id}">Move money in</button>`:''}<button class="btn small ghost" data-act="catMove" data-cat="${c.id}">Move money from another line</button></div>`}</div>`:''}</div>`};
   return {
     start:()=>{if(S.gsHidden)return '';const st=gsSteps(),n=st.filter(x=>x.done||x.skipped).length;if(n===st.length)return '';
       const nxt=st.find(x=>!x.done&&!x.skipped);
@@ -468,7 +468,7 @@ function homeCards(){
       const pd=(S.payday||[]).filter(x=>!x.done).length;
       const soon=liveFixed().filter(f=>f.day&&fixedOwe(f)>0.004&&f.day>=now.getDate()&&f.day<now.getDate()+7);
       const it=[[`${logged} purchase${logged===1?'':'s'} logged this week`,logged?'Check your bank for any you missed.':'Nothing logged. Check your bank for purchases to add.',logged?'ok':'warn'],
-        [`${money(Math.max(0,left))} left to spend`,left>0?`About ${money(left/dl)} a day for the ${dl} day${dl===1?'':'s'} left this month.`:'You’re at or over your budgets. Use Cover it on the dashboard.',left>0?'ok':'warn']];
+        (X=>[`${money(X.safe)} safe to spend`,X.safe>0.004?`About ${money(X.perDay)} a day for the ${X.days} day${X.days===1?'':'s'} left this month.`:'Your lines are empty or over. Refill one, or use Cover on the dashboard.',X.safe>0.004?'ok':'warn'])(safeToSpend())];
       if(soon.length)it.push([`${soon.length} bill${soon.length===1?'':'s'} due this week`,soon.map(f=>esc(f.name)+' ('+ordinal(f.day)+')').join(', '),'warn']);
       if(pd)it.push([`${pd} payday transfer${pd===1?'':'s'} not ticked`,'Make them in your bank so balances match.','warn']);
       it.push(behind.length?[`${behind.length} goal${behind.length===1?'':'s'} behind`,behind.map(x=>esc(x.g.name)+' ('+money(Math.abs(x.k.diff))+')').join(', '),'warn']:['Goals on pace','Nothing behind right now.','ok']);
@@ -516,7 +516,7 @@ function homeCards(){
       <div class="plegend"><span><i class="lgfill lgok"></i>Within target</span><span><i class="lgfill"></i>Below</span><span><i class="lgfill lgahead"></i>Ahead (saving more)</span><span><i class="lgfill lgabove"></i>Above (spending more)</span><span><i class="lgzone"></i>Target zone</span><span>Tap ? on a group to see what\u2019s in it.</span></div>`},
     spending:()=>{if(!monthly.length)return `<h2>Spending</h2><div class="panel emptycard"><b>No monthly categories yet.</b><p class="sub">Categories are the buckets your spending goes into, like Food or Gas. Add them in Settings and each one gets a monthly budget here.</p><div class="actions"><button class="btn small" data-go="config">Open Settings</button></div></div>`;
       const groups=buckets().map(b=>({b,cats:monthly.filter(c=>b.roles.includes(c.role||'want'))})).filter(x=>x.cats.length);
-      const bk=[...new Set(monthly.map(c=>c.acct).filter(Boolean))].map(id=>{const a=acct(id);if(!a||a.archived)return null;const cs=monthly.filter(c=>c.acct===id);const need=r2(cs.reduce((s,c)=>s+Math.max(0,B(c)-spent(c.id)),0));const have=a.type==='debt'?null:unassigned(id);return {a,cs,need,have}}).filter(Boolean);
+      const bk=[...new Set(monthly.map(c=>c.acct).filter(Boolean))].map(id=>{const a=acct(id);if(!a||a.archived)return null;const cs=monthly.filter(c=>c.acct===id);const need=r2(cs.reduce((s,c)=>s+Math.max(0,catLeft(c)),0));const have=a.type==='debt'?null:unassigned(id);return {a,cs,need,have}}).filter(Boolean);
       const bkWarn=bk.filter(x=>x.have!=null&&x.have<x.need-0.5);
       return `<h2>Spending</h2>
       ${bkWarn.map(x=>`<div class="note">${esc(x.a.name)} has ${money(x.have,true)}, but ${money(x.need,true)} is still budgeted for ${x.cs.map(c=>esc(c.name)).join(', ')} this month. Move ${money(x.need-x.have,true)} into it, or lower those budgets. ${tip('bucketwarn')}<div class="actions" style="margin-top:8px"><button class="btn small" data-go="unassigned">Cover it</button></div></div>`).join('')}
@@ -551,7 +551,7 @@ function pinCard(key){
       :`<div class="gbar"><div class="fbar"><i class="fpaid" style="width:${Math.min(100,g.saved/g.target*100)}%"></i></div>${expMark(g,k)}</div><p class="fsum"><b class="num">${Math.round(Math.min(100,g.saved/g.target*100))}% saved</b>, ${money(g.saved)} of ${money(g.target)}</p>`;
     return `<div class="panel pincard"><div class="rowtop"><b>${esc(g.name)}</b><span class="pills">${statusPill(k,g)}</span></div>${body}
       <p class="sub" style="font-size:13px;margin:6px 0 0">${k.status==='funded'?'Fully covered.':`${money(k.perMonth)}/month to finish by ${shortD(g.date)}`}</p>
-      <div class="actions"><button class="btn small ghost" data-go="goals">Open in Goals</button></div></div>`}
+      <div class="actions"><button class="btn small ghost" data-go="goals">Open in Savings</button></div></div>`}
   if(kind==='debt'){const a=acct(idv);if(!a||a.archived)return null;
     return `<div class="panel pincard"><div class="rowtop"><b>${esc(a.name)}</b><span class="num">${money(a.balance)} owed</span></div>${debtBlock(a,true)}
       <div class="actions"><button class="btn small ghost" data-go="accounts">Open in Accounts</button></div></div>`}
@@ -588,13 +588,14 @@ function cardInfo(a){
   const since=r2(S.tx.filter(x=>x.kind==='expense'&&x.acct===a.id&&x.date>closeISO).reduce((s,x)=>s+x.amount,0));
   const from=routeAcct(a.payFrom)||routeAcct(S.plan.deposit);
   const bills=from?r2(liveFixed().filter(f=>f.acct===from&&f.to!==a.id).reduce((s,f)=>s+fixedOwe(f),0)):0;
-  const avail=from?r2(unassigned(from)-bills):0;
+  const fx=from?uaInfo(acct(from)):null,toCard=from?r2(liveFixed().filter(f=>f.acct===from&&f.to===a.id).reduce((s,f)=>s+fixedOwe(f),0)):0;
+  const avail=fx?r2(fx.free+fx.extra+toCard):0;
   return {closeISO,since,stmtBal:r2(Math.max(0,a.balance-since)),from,bills,avail,short:r2(Math.max(0,a.balance-avail))};
 }
 function cardBlock(a){const c=cardInfo(a);
   return `<div class="gstats"><div class="rorow"><span>Owed now</span><b class="num">${money(a.balance,true)}</b></div>
     <div class="rorow"><span>Charged since ${shortD(c.closeISO)} statement</span><b class="num">${money(c.since,true)}</b></div>
-    ${c.from?`<div class="rorow"><span>Free in ${esc(aName(c.from))} after bills ${tip('cardfree')}</span><b class="num">${money(c.avail,true)}</b></div>`:''}</div>
+    ${c.from?`<div class="rorow"><span>Free in ${esc(aName(c.from))} ${tip('cardfree')}</span><b class="num">${money(c.avail,true)}</b></div>`:''}</div>
     ${a.balance<=0.004?'<p class="okline">Nothing owed.</p>':!c.from?'<p class="warnline">Pick an account to pay it from in Settings.</p>':c.short>0.004?`<p class="warnline">${money(c.short,true)} short of paying the full balance. Pause card spending or move money into ${esc(aName(c.from))}. ${tip('cardshort')}</p>`:`<p class="okline">✓ You can pay it in full from ${esc(aName(c.from))}.</p>`}`;
 }
 function debtBlock(a,compact){
@@ -969,9 +970,9 @@ function catMoveForm(c){
   const opt=x=>`<option value="${x.id}">${esc(x.name)} (${money(Math.max(0,catLeft(x,thisM)),true)} left)</option>`;
   return `<div class="inpanel cmove">
     <div class="two"><label class="field"><span>Direction</span><select id="cmDir"><option value="in" ${over?'selected':''}>Into ${esc(c.name)} from</option><option value="out" ${over?'':'selected'}>Out of ${esc(c.name)} to</option></select></label>
-    <label class="field"><span>Category</span><select id="cmOther">${others.map(opt).join('')}</select></label></div>
+    <label class="field"><span>Line</span><select id="cmOther">${others.map(opt).join('')}</select></label></div>
     <label class="field"><span>Amount</span><input type="number" inputmode="decimal" id="cmAmt" value="${over?r2(-l):''}" placeholder="0"></label>
-    <p class="sub" style="font-size:13px;margin:0 0 8px">For ${esc(monthName(mDate(thisM)))} only. Next month goes back to the budgets in Settings.</p>
+    <p class="sub" style="font-size:13px;margin:0 0 8px">The money stays in the line it moves to until you spend it. Limits don’t change.</p>
     <div class="actions"><button class="btn ghost small" data-act="catMoveCancel">Cancel</button><button class="btn small" data-act="doCatMove" data-cat="${c.id}" style="flex:1">Move</button></div></div>`;
 }
 function catHome(c){const h=leftoverSource(c),a=h&&acct(h);return a&&!a.archived&&a.type!=='debt'?h:null}
@@ -1008,12 +1009,12 @@ V.unassigned=()=>{
     ${x.extra>0.004?uaRow('ua-e','Extra spending money',x.extra):''}
     <div class="rorow uatot"><span>${x.free<-0.004?'Short':'Free to assign'}</span><b class="num ${x.free<-0.004?'overtxt':x.free>0.004?'okc':''}">${money(Math.abs(x.free),true)}</b></div>
     ${a.spend&&x.free>=-0.004?`<p class="sub" style="font-size:13px;margin:6px 0 0">This is a spending account, so its money already has a job. Change that in Settings → Accounts.</p>`:''}
-    ${x.free<-0.004?`<p class="warnline">${esc(a.name)} doesn’t have enough for what’s still planned from it this month.${srcs.length?' Move money in:':' Lower a budget (Dashboard → Move budget) or move goal money out (Goals → More → Move money).'}</p>
+    ${x.free<-0.004?`<p class="warnline">${esc(a.name)} doesn’t have enough for what’s still planned from it this month.${srcs.length?' Move money in:':' Move money out of a line (Dashboard → Move between lines) or out of a bucket (Savings → More → Move money).'}</p>
       ${srcs.length?`<div class="uaform"><label class="field"><span>Move in from</span><select data-ua-src="${a.id}">${srcs.map(y=>`<option value="${y.a.id}">${esc(y.a.name)}, ${money(y.free,true)} free</option>`).join('')}</select></label>
       <div class="inline"><input type="number" inputmode="decimal" data-ua-cov="${a.id}" value="${Math.min(-x.free,srcs[0].free)}" aria-label="Amount to move into ${esc(a.name)}"><button class="btn" data-act="uaCover" data-acct="${a.id}">Cover it</button></div></div>`:''}`
     :x.free>0.004&&o?`<div class="uaform"><label class="field"><span>Give it a job</span><select data-ua-goal="${a.id}">${o}</select></label>
       <div class="inline"><input type="number" inputmode="decimal" data-ua-amt="${a.id}" value="${(()=>{const sh=shorts.find(y=>y.a.id!==a.id);return sh?r2(Math.min(-sh.free,x.free)):a.type==='savings'?x.free:''})()}" placeholder="Up to ${money(x.free,true)}" aria-label="Amount to assign from ${esc(a.name)}"><button class="btn" data-act="uaAssign" data-acct="${a.id}">Assign</button></div></div>`
-    :x.free>0.004?`<p class="sub" style="font-size:13px;margin:8px 0 0">Create a goal on the Goals tab to give this money a job.</p>`:''}
+    :x.free>0.004?`<p class="sub" style="font-size:13px;margin:8px 0 0">Add a bucket on the Savings tab to give this money a job.</p>`:''}
   </div>`}).join('')||'<div class="panel emptycard"><b>No accounts yet</b><p class="sub">Add checking, cash or savings accounts in Settings.</p></div>'}
   <p class="sub" style="font-size:13px;margin-top:12px">Categories without a “Usually paid from” account count against ${esc(aName(routeAcct(S.plan.payDefault)||routeAcct(S.plan.deposit))||'your main account')}. Retirement accounts and debts aren’t listed.</p>`;
 };
@@ -1607,7 +1608,7 @@ function activityList(){
   const scope=F.month!=='all'?monthName(mDate(F.month),{month:'long',year:'numeric'}):F.year!=='all'?F.year:'All time';
   let html=`<div class="crumbs">${F.month!=='all'?`<button class="btn small ghost" data-pickyear="${F.month.slice(0,4)}">‹ ${F.month.slice(0,4)}</button>`:F.year!=='all'?`<button class="btn small ghost" data-pickyear="all">‹ All years</button>`:''}<b>${esc(scope)}</b></div>
     <div class="ovgrid" style="margin-bottom:12px"><div class="ov"><div class="sub">Spent</div><div class="ovv num">${money(out,true)}</div><span class="sub" style="font-size:12px">${list.filter(t=>t.kind==='expense').length} purchases${pl?`, plus ${money(pl)} planned from goals`:''}</span></div>
-    <div class="ov"><div class="sub">Income</div><div class="ovv num">${money(inc,true)}</div><span class="sub" style="font-size:12px">${list.length} entries shown</span></div></div>`;
+    <div class="ov"><div class="sub">Income</div><div class="ovv num">${money(inc,true)}</div><span class="sub" style="font-size:12px">${(n=>`${n} income entr${n===1?'y':'ies'}`)(list.filter(t=>t.kind==='income').length)}</span></div></div>`;
   if(F.month==='all')html+=`<p class="lbl" style="margin:4px 0 6px">By month</p>${yearOverview(filteredTx(true))}<p class="lbl" style="margin:16px 0 6px">Entries</p>`;
   if(!list.length)return html+'<div class="panel"><div class="empty">Nothing matches these filters. Try a different month or clear the search.</div></div>';
   let cy='',cm='';html+='<div class="panel">';
@@ -2092,14 +2093,14 @@ const TIPS={
     return [`<p><b>${esc(b.name)}:</b> ${b.roles.map(x=>what[x]).join(' and ')}.</p>${list}${tg}`,'planread']},
   leftovers:['A category’s budget is a limit, so unspent money just stays in your account. Here you can top up next month’s budget for that category (that month only), or set it aside for a goal. Leaving it is fine too.'],
   setleft:['Type how much should be in each line right now, higher or lower. It only changes what the lines hold: your limits, account balances and spending stay the same.'],
-  movebudget:['Planning to spend differently this month? Move budget from one or more categories into another, like clothes into food for a family dinner. It only changes this month. Each category can only give what it has left.'],
-  cut:['Cover it moves this month’s budget from categories with money left into the one that’s over. It suggests amounts, starting with the categories that have the most left, and you can change them. Other months keep their normal budgets.'],
+  movebudget:['Move money from one or more lines into another, like Clothes into Food for a family dinner. It stays in the new line until you spend it. Each line can only give what’s in it, and your limits don’t change.'],
+  cut:['Cover moves money from lines that have some into the one that’s over. It suggests amounts, starting with the lines that have the most, and you can change them. Your limits don’t change.'],
   security:['Two layers. Your account (email sign-in) protects your data on the server and on new devices. The PIN locks the app on a device that’s already signed in. Forget it? Reset it with a code sent to your email. Five wrong tries signs you out.'],
   start:['A list of things to set up and try once. Each step checks itself off when you do it. Optional steps can be skipped. Hide the list anytime and bring it back from Help.'],
   checkin:['A two-minute weekly review: purchases to add, what’s left to spend, bills due soon, transfers to make, and goals that slipped. Turn it off in Settings → Notifications.'],
   emergency:['Three months of essentials: your fixed costs marked as needs, plus any categories in the needs group, from Settings. It goes to the top of your goals so it fills first. Once it’s full, its monthly amount drops to $0 and that money flows to the next goal.','goal'],
   card:['Turn on “This is a credit card” in Settings → Accounts. Purchases on the card raise what you owe. Pay it with + → Transfer from the account you chose. If you pay the full statement each month, you never pay interest.','loan'],
-  cardfree:['What’s in that account that isn’t set aside for goals, minus bills from it that haven’t been paid this month.','loan'],
+  cardfree:['What’s in that account that isn’t held by a bucket, a spending line, or a fixed cost still to pay. The same number the Unassigned page shows.','loan'],
   cardshort:['Paying less than the full statement means interest on what’s left, often 20% or more a year. Catching it early gives you time to cut back before the bill comes.','loan'],
   payday:['When you split a paycheck, the app records the moves right away. This list is the matching transfers to make in your real bank. Amounts come from Settings: fixed costs, each goal’s monthly pace, and your category budgets, scaled to this paycheck.','payday'],
   spendto:['Where your spending money for the month should live, like a spending bucket or checking. When you split a paycheck, your category budgets’ share moves there.','payday'],
@@ -2127,7 +2128,7 @@ const TIPS={
   flow:['Left: money that came into your checking, savings and cash this month. Right: where it went. Kept is what stayed in your accounts. If more went out than came in, the gap shows on the left as Savings drawn down. Card purchases show up when you pay the card, as Debt payments. Moves between your own accounts cancel out here; follow them account by account below.'],
   safe:['What you can spend for the rest of the month without dipping into bills that are still due, money set aside for goals, or more than your budgets allow. It’s worked out per account, using the smaller of the budgets left and the cash really there.'],
   uafree:['Each account’s balance, minus what goals hold, what’s left in this month’s spending categories that come out of it, and bills not yet paid from it. What remains is free to give a job. If the planned amounts are bigger than the balance, the account is short and a purchase or bill could bounce.'],
-  bucketwarn:['This account is linked to these categories in Settings. Its real balance (minus anything set aside for goals) is less than what you still plan to spend from it this month, so a purchase could come up short.'],
+  bucketwarn:['These lines are paid from this account. Its balance (minus what’s in savings buckets) is less than what the lines hold right now, so a purchase could come up short.'],
   fund:['The fund is the main pot for this goal. Add money here over time. Before a payment is due, Fill from fund moves what that payment needs into it. Nothing leaves your bank until you Mark paid.','schoolread'],
   coveredfund:['The fund has enough for this payment, after first setting aside what the earlier payments need. Fill from fund moves it over when you’re ready.','schoolread'],
   kidshort:['Payments are covered in date order. After the earlier ones take what they need, the fund is this much short for this one. Add money to the fund before the due date.','schoolread'],
@@ -2184,16 +2185,16 @@ const GUIDES=[
   {id:'log',t:'Log a purchase, paycheck, or transfer',s:['Tap + at the bottom of any screen.','Type the amount, then pick the category and the account you paid with. Vendors you’ve used before fill in their usual category.','For a paycheck, switch to Income. You’ll get a suggested split for bills and goals.','Made a mistake? Tap Undo on the message that pops up. Later, find the entry in Activity and tap it to see its details. Edit shows you a before-and-after to confirm, and Delete asks you to type the word delete, so nothing changes by accident.'],go:['activity','Open Activity']},
   {id:'bills',t:'Pay a bill',s:['Fixed costs are listed on the dashboard.','Tap Pay when a bill goes out. If this month’s amount was different, change it before confirming.','Tap Paid ✓ to undo a payment.','Add, change, or remove bills in Settings under Fixed costs. Bills that aren’t monthly can be set to every 3 months, once a year, or specific months, and payment plans can end after a set month.'],go:['home','Open dashboard']},
   {id:'payday',t:'Payday routine',s:['Log the paycheck with + → Income. The app offers a split right away.','The split comes from Settings: bills are your fixed costs, each goal gets its monthly pace, and spending money is your category budgets, all scaled to this paycheck. Whatever’s left is extra.','In Settings → Income and defaults, choose where spending money and extra should go. Leave them alone to keep that money where paychecks land.','Apply the split. A Payday transfers card lists the real moves to make in your bank. Tick each one as you do it.','Paid every two weeks? Bills, goal amounts, and spending money are only funded once per month. In a month with a third paycheck, those are already covered, so it all goes to extra.','If you remove an account in Settings, transfers to or from it drop off the list, and the split stops sending money there.'],go:['config','Open Settings']},
-  {id:'movebudget',t:'Move budget between categories',s:['On the dashboard under Spending, tap Move budget.','Pick the category to move into, then type how much to take from one or more others. Each can only give what it has left.','It only changes this month. Next month goes back to your budgets in Settings.','If a purchase is bigger than what its category has left, the app asks you to move budget in before it saves, so nothing goes over. Accounts can never go below $0 or dip into money set aside for goals.'],go:['home','Open dashboard']},
-  {id:'goal',t:'Save for something',s:['On Goals, create a goal with an amount, a date, and the account it’s kept in.','The app works out how much to set aside each month. Use Add money to put money in.','Goals at the top get funded first when money is tight. Use More → Raise priority to reorder.','When you buy it, tap Mark as bought and enter what you actually paid.'],go:['goals','Open Goals']},
-  {id:'school',t:'Save for school and pay by semester',s:['Create one goal for the whole program, like "Grad school", with the total cost and a finish-by date.','Open More → Add a sub-goal for each payment, with its amount and due date.','Add money to the main goal (the fund) over time. The app keeps money ready before each due date.','Before a payment is due, tap Fill from fund on that sub-goal, then Mark paid when you pay. The big goal tracks how much is paid and covered.','When the last payment is done, tap Mark complete. Leftover money can go back to unassigned or to another goal.'],go:['goals','Open Goals']},
+  {id:'movebudget',t:'Move money between lines',s:['On the dashboard under Spending, tap Move between lines.','Pick the line to move into, then type how much to take from one or more others. Each can only give what’s in it.','The money stays in the new line until you spend it. Your limits in Settings don’t change.','If a purchase is bigger than what its line has, the app asks you to move money in before it saves. Accounts can never go below $0 or dip into money in savings buckets.'],go:['home','Open dashboard']},
+  {id:'goal',t:'Save for something',s:['On Goals, create a goal with an amount, a date, and the account it’s kept in.','The app works out how much to set aside each month. Use Add money to put money in.','Goals at the top get funded first when money is tight. Use More → Raise priority to reorder.','When you buy it, tap Mark as bought and enter what you actually paid.'],go:['goals','Open Savings']},
+  {id:'school',t:'Save for school and pay by semester',s:['Create one goal for the whole program, like "Grad school", with the total cost and a finish-by date.','Open More → Add a sub-goal for each payment, with its amount and due date.','Add money to the main goal (the fund) over time. The app keeps money ready before each due date.','Before a payment is due, tap Fill from fund on that sub-goal, then Mark paid when you pay. The big goal tracks how much is paid and covered.','When the last payment is done, tap Mark complete. Leftover money can go back to unassigned or to another goal.'],go:['goals','Open Savings']},
   {id:'loan',t:'Pay down a loan or mortgage',s:['In Settings → Accounts, add the loan as a Debt account with what you owe today, the APR, and the original amount.','Turn on "Add estimated interest when I make a payment" for loans that charge interest monthly.','In Settings → Fixed costs, add the monthly payment with Goes to set to the loan.','Each time you tap Pay, part goes to interest and the rest to principal, and the progress bar moves. Pin the loan to your dashboard to keep it in view.'],go:['accounts','Open Accounts']},
-  {id:'move',t:'Move money between goals',s:['On a goal, open More → Move money.','Pick an amount and where it goes: another goal, the big goal it belongs to, or back to unassigned.','If both goals are kept in the same account, nothing moves at the bank; only the label changes.','You can undo a move right after making it.'],go:['goals','Open Goals']},
+  {id:'move',t:'Move money between goals',s:['On a goal, open More → Move money.','Pick an amount and where it goes: another goal, the big goal it belongs to, or back to unassigned.','If both goals are kept in the same account, nothing moves at the bank; only the label changes.','You can undo a move right after making it.'],go:['goals','Open Savings']},
   {id:'close',t:'Close a month',s:['After a month ends, the dashboard reminds you to close it.','Review spending, then check each balance against your bank. If one is off, change it and the difference is recorded as a correction.','If you skipped months, they close oldest first.','Made a mistake? Reopen the most recent closed month from Activity → Past months, fix it, and close it again.'],go:['close','Close a month']},
   {id:'fix',t:'Fix a wrong balance',s:['Small differences are best fixed at the monthly close.','To fix one right now, go to Accounts, tap Edit, change the balance, and review.','The difference is saved as a dated correction in Activity, so your history stays honest.'],go:['accounts','Open Accounts']},
   {id:'dash',t:'Customize your dashboard',s:['Open Menu → Settings, then go to the Dashboard section.','Check or uncheck cards to show or hide them, and use the arrows to reorder.','To pin a goal or loan, use Pin on its card or the Pin picker in Settings. Finished goals leave the dashboard on their own.'],go:['config','Open Settings','dashsec']},
   {id:'planread',t:'Read your spending plan',s:['The plan card shows a typical month, not what you’ve spent so far. Spending is tracked in the Spending card.','Your take-home income (set in Settings) is split into groups. With the Conscious Spending Plan these are fixed costs, investments, savings, and guilt-free spending.','Each percentage is that group’s planned dollars divided by your take-home. $750 of bills on $2,500 take-home is 30%.','The filled bar is your plan. The outlined box is the target range. Ending inside the box means you’re within target.','What counts where: bills go in fixed costs unless you set them otherwise; pre-tax retirement and transfers to investment accounts are investments; this month’s goal contributions are savings; category budgets are guilt-free spending. Yearly bills and budgets count as one-twelfth per month.','Tap ? next to a group to see exactly which items are in it.','Unplanned is take-home that hasn’t been given a job yet. Overplanned means you’ve planned more than you take home.','The card follows whichever method you pick in Settings: Conscious Spending Plan, 50/30/20, zero-based, or your own groups and targets.'],go:['home','Open dashboard']},
-  {id:'schoolread',t:'Read a goal with payments',s:['Total cost is the full amount of the goal, like the whole program.','Paid is money that already went out for its payments.','Saved, not paid yet is money in the fund plus money already moved into upcoming payments.','Covered = paid + saved. At 100% covered, the whole cost is taken care of, even if some payments are still in the future.','Still to save is what you haven’t saved yet. The monthly amount spreads it out, and goes up if an upcoming payment wouldn’t be ready in time.','Each payment shows Covered by fund when the fund can handle it after the earlier ones, or how much it’s short.'],go:['goals','Open Goals']},
+  {id:'schoolread',t:'Read a goal with payments',s:['Total cost is the full amount of the goal, like the whole program.','Paid is money that already went out for its payments.','Saved, not paid yet is money in the fund plus money already moved into upcoming payments.','Covered = paid + saved. At 100% covered, the whole cost is taken care of, even if some payments are still in the future.','Still to save is what you haven’t saved yet. The monthly amount spreads it out, and goes up if an upcoming payment wouldn’t be ready in time.','Each payment shows Covered by fund when the fund can handle it after the earlier ones, or how much it’s short.'],go:['goals','Open Savings']},
   {id:'plan',t:'Change your plan',s:['Settings holds your framework, income, categories, fixed costs, accounts, and other assets.','Each section is locked. Tap Edit, make changes, then Review changes to confirm.','To walk through everything again, use Run setup again at the top of Settings. Your current settings are filled in, so you only change what’s different.'],go:['config','Open Settings']}
 ];
 V.help=()=>{
@@ -2331,8 +2332,8 @@ const GUIDE=[
     ['Fix a mistake','Tap any entry in Activity to see its details, edit it, or delete it. Undo appears right after most actions.']],go:['activity','See Activity']},
   {id:'dash',t:'Your dashboard',lead:'The first few cards show what needs you now; the rest wait behind “Show more”.',tips:[
     ['Spending','Each category’s limit, what you’ve spent and what’s left, with a heads-up at 80% and when you go over.'],
-    ['Move budget','Shift this month’s money between categories, like clothes into food for a dinner out. Next month resets.'],
-    ['Set what’s left','Starting mid-month? Type what’s really left and Ledger records the rest as spent before Ledger. Needs your PIN.'],
+    ['Move between lines','Shift money from one line to another, like Clothes into Food for a dinner out. It stays there until you spend it.'],
+    ['Set what’s in each line','Type how much each line should hold right now. Balances and spending don’t change. Needs your PIN.'],
     ['Fixed costs','Your bills with set amounts and due days. Tap Pay when one’s paid so you never pay twice.'],
     ['Net worth & totals','Everything you own minus everything you owe, and how each kind of account moved since last month.']],go:['home','Open the dashboard']},
   {id:'accounts',t:'Accounts',lead:'Every place your money lives, and every debt, grouped by bank.',tips:[
@@ -2344,20 +2345,20 @@ const GUIDE=[
     ['On track, ahead, behind','The marker on each bar is where you should be today. The pill tells you how you’re doing against it.'],
     ['Add money','Moves money into a goal inside its account. It stays in the account, just set aside.'],
     ['Payments (sub-goals)','For something paid in parts, like tuition, add each payment under the big goal so each due date is covered.'],
-    ['Emergency fund','Ledger suggests one: three months of your essential bills plus your need categories.']],go:['goals','Open Goals']},
+    ['Emergency fund','Ledger suggests one: three months of your essential bills plus your need categories.']],go:['goals','Open Savings']},
   {id:'plan',t:'Your plan',lead:'The Plan check compares your budget with healthy ranges, as a share of take-home pay.',tips:[
     ['Groups','Every bill and category belongs to a group: Fixed costs (needs), Investments, Savings, or Guilt-free spending.'],
     ['Above, below, ahead','Over the range in spending says Above; over in saving or investing says Ahead, which is good.'],
     ['Change a group','Settings → Categories → Edit, then pick each category’s Group. Mark groceries and gas as Fixed costs (needs).'],
     ['Other frameworks','Prefer 50/30/20, zero-based, or your own ranges? Settings → Plan framework.']],go:['config','Open Settings']},
-  {id:'trends',t:'Trends & activity',lead:'See where the money went, month by month.',tips:[
+  {id:'trends',t:'Review & activity',lead:'See where the money went, month by month.',tips:[
     ['Charts','Income vs spending, savings rate, net worth and each category. Tap a month on any chart for its numbers.'],
-    ['Side income','Trends shows how much of your average income came from side work.'],
+    ['Side income','Review shows how much of your average income came from side work.'],
     ['Activity','Every entry, filterable by month, type, account and category, with totals per month.'],
-    ['Change log','Every settings change, transfer and correction, in plain words. Menu → Change log.']],go:['trends','Open Trends']},
+    ['Change log','Every settings change, transfer and correction, in plain words. Menu → Change log.']],go:['trends','Open Review']},
   {id:'close',t:'Closing a month',lead:'Once a month, lock the last one in so its numbers never shift.',tips:[
     ['When','A banner appears when last month is ready to close.'],
-    ['What it does','You confirm each account’s balance; any difference is logged as a correction, and the month’s totals are saved for Trends.'],
+    ['What it does','You confirm each account’s balance; any difference is logged as a correction, and the month’s totals are saved for Review.'],
     ['Leftovers','Money a category didn’t use is still in your account. Leave it, add it to next month’s budget for that category, or send it to a goal.'],
     ['Locked','Closed months can’t be edited by accident, so history stays honest.']]},
   {id:'safe',t:'Security & your data',lead:'Your data is yours, private, and synced across your devices.',tips:[
@@ -2889,9 +2890,9 @@ function handleAct(t){
     if(!c||!o){toast('Pick a category');return}
     if(!(v>0)){toast('Enter an amount to move');return}
     const from=dir==='in'?o:c,to=dir==='in'?c:o,left=r2(catLeft(from,thisM));
-    if(v>left+0.004){toast(`${from.name} only has ${money(Math.max(0,left),true)} left this month`);return}
+    if(v>left+0.004){toast(`${from.name} only has ${money(Math.max(0,left),true)} in it`);return}
     const m=S.adj[thisM]=S.adj[thisM]||{},snap=JSON.stringify(m);m[from.id]=r2((m[from.id]||0)-v);m[to.id]=r2((m[to.id]||0)+v);MEMO=null;
-    logIt([`Moved ${money(v,true)} from ${from.name} to ${to.name} for ${monthName(mDate(thisM))}`]);
+    logIt([`Moved ${money(v,true)} from ${from.name} to ${to.name}`]);
     const ha=catHome(from),hb=catHome(to),note=ha&&hb&&ha!==hb?` Move the cash from ${aName(ha)} to ${aName(hb)} in your bank too.`:'';
     UI.catMove=null;render();toast(`${money(v,true)} moved from ${from.name} to ${to.name}.${note}`,()=>{S.adj[thisM]=JSON.parse(snap);MEMO=null;render();toast('Move undone')});return}
   if(a==='moveBudget'){
@@ -2899,7 +2900,7 @@ function handleAct(t){
     const cs=liveCats().filter(c=>c.type==='monthly');const src=cs.filter(c=>catLeft(c,thisM)>0.004);
     if(cs.length<2){toast('Add at least two monthly categories first');return}
     if(!src.length){toast('No category has money left to move this month');return}
-    confirmBox('Move budget for '+monthName(mDate(thisM)),['Shift money between categories for this month only','Next month goes back to the budgets in Settings'],'Move it',(v,to,mv)=>{
+    confirmBox('Move money between lines',['Take money out of one or more lines and put it in another','It stays there until you spend it. Limits in Settings don’t change'],'Move it',(v,to,mv)=>{
       const parts=Object.entries(mv||{}).filter(([,n])=>n>0);if(!parts.length){toast('Enter an amount to move');return}
       if(parts.some(([fid])=>fid===to)){toast('Pick a category to move into that isn’t one you’re taking from');return}
       for(const [fid,n] of parts){if(n>catLeft(cat(fid),thisM)+0.004){toast(`${cat(fid).name} only has ${money(catLeft(cat(fid),thisM),true)} left`);return}}
@@ -2916,14 +2917,14 @@ function handleAct(t){
       Model.setBudget(c,v,thisM);logIt(['Budget check-up — '+chg(c.name+' budget',money(old),money(v))]);render();toast(c.name+' budget is now '+money(v,true))});return}
   if(a==='cover'){
     const CM=t.dataset.m||thisM;if(S.closed.includes(CM)){toast('That month is closed. Reopen it first.');return}
-    const c=cat(t.dataset.cat),over=r2(spent(c.id,CM)-budgetOf(c,CM));if(!(over>0)){toast(c.name+' isn’t over anymore');return}
-    const src=liveCats().filter(x=>x.type==='monthly'&&x.id!==c.id).map(x=>({x,left:r2(budgetOf(x,CM)-spent(x.id,CM))})).filter(o=>o.left>0.004).sort((a,b)=>b.left-a.left);
-    if(!src.length){toast('No category has money left this month. Raise a budget in Settings instead.');return}
+    const c=cat(t.dataset.cat),over=r2(-catLeft(c,CM));if(!(over>0)){toast(c.name+' isn’t over anymore');return}
+    const src=liveCats().filter(x=>x.type==='monthly'&&x.id!==c.id).map(x=>({x,left:r2(catLeft(x,CM))})).filter(o=>o.left>0.004).sort((a,b)=>b.left-a.left);
+    if(!src.length){toast('No other line has money in it. Refill a line first (tap it on the dashboard).');return}
     let need=over;const rows=src.map(o=>{const v=r2(Math.min(need,o.left));need=r2(need-v);return {id:o.x.id,label:o.x.name,max:o.left,value:v>0?v:''}});
-    confirmBox(`Cover ${money(over,true)} over in ${esc(c.name)}?`,['Take from one category or split it across several',`For ${monthName(mDate(CM))} only. Other months keep their normal budgets`],'Move budget',(v,sv,mv)=>{
+    confirmBox(`Cover ${money(over,true)} over in ${esc(c.name)}?`,['Take it from one line or split it across several','The money moves between lines and stays there. Limits in Settings don’t change'],'Cover it',(v,sv,mv)=>{
       const parts=Object.entries(mv||{}).filter(([,n])=>n>0);
       if(!parts.length){toast('Enter an amount for at least one category');return}
-      for(const [fid,n] of parts){const f=cat(fid),left=r2(budgetOf(f,CM)-spent(f.id,CM));if(n>left+0.004){toast(`${f.name} only has ${money(left,true)} left`);return}}
+      for(const [fid,n] of parts){const f=cat(fid),left=r2(catLeft(f,CM));if(n>left+0.004){toast(`${f.name} only has ${money(left,true)} left`);return}}
       const tot=r2(parts.reduce((a,[,n])=>a+n,0));if(tot>over+0.004){toast(`That’s more than the ${money(over,true)} you need`);return}
       const m=S.adj[CM]=S.adj[CM]||{};
       parts.forEach(([fid,n])=>{m[fid]=r2((m[fid]||0)-n);m[c.id]=r2((m[c.id]||0)+n)});
@@ -3109,7 +3110,7 @@ function drawSheet(){
   const vendors=[...new Set(S.tx.filter(t=>t.kind==='expense').map(t=>t.vendor).filter(Boolean))];
   let hint='';
   if(A.kind==='expense'&&!cats.length)hint='Add a category in Settings first';
-  if(A.kind==='expense'&&A.cat){const c=cat(A.cat);const l=(c.type==='monthly'?catLeft(c,thisM):budgetOf(c,thisM)-spent(c.id))-(parseFloat(A.amt)||0);hint=`${esc(c.name)}: ${l>=0?money(l,true)+' left after this':money(-l,true)+' more than it has left. You’ll move budget in before saving'}`}
+  if(A.kind==='expense'&&A.cat){const c=cat(A.cat);const l=(c.type==='monthly'?catLeft(c,thisM):budgetOf(c,thisM)-spent(c.id))-(parseFloat(A.amt)||0);hint=`${esc(c.name)}: ${l>=0?money(l,true)+' left after this':money(-l,true)+' more than '+(c.type==='monthly'?'it has in it. You’ll move money in from another line before saving':'it has left. You’ll move budget in before saving')}`}
   if(A.kind==='income'&&parseFloat(A.amt)>0&&!A.editId)hint='You\u2019ll get a suggested split after saving';
   if(A.editId)hint=(hint?hint+'. ':'')+'Editing an entry';
   const chipsAcct=(field,list)=>`<div class="chips small">${list.map(a=>`<button class="chip" data-${field}="${a.id}" aria-pressed="${A[field]===a.id}">${esc(a.name)}</button>`).join('')}</div>`;
@@ -3134,7 +3135,7 @@ function drawSheet(){
   ${A.kind==='transfer'&&all.length>=2?`
     <p class="lbl">From</p>${chipsAcct('from',nonDebt)}
     <p class="lbl">To</p>${chipsAcct('to',all.filter(a=>a.id!==A.from))}
-    <p class="sub" style="font-size:13px">Moving money to a credit card counts as a payment. To fund a goal, use Add money on the Goals tab.</p>`:''}
+    <p class="sub" style="font-size:13px">Moving money to a credit card counts as a payment. To fund a bucket, use Add money on the Savings tab.</p>`:''}
   ${A.kind==='fixed'?`<p class="lbl">Paid from</p>${chipsAcct('acct',payAccts().concat(all.filter(a=>a.id===A.acct&&!a.pay)))}`:''}
   <label class="field"><span>Date</span><input type="date" id="aDate" value="${A.date}" max="${todayISO}"></label>
   <button class="btn full" id="aSave" style="margin-top:8px">${A.editId?'Save changes':'Save'}</button>`;
@@ -3189,7 +3190,7 @@ document.getElementById('sheet').addEventListener('click',e=>{
       if(!pd.length){closeSheet();toast('No changes to save');return}
       if(!SHEET_OK){confirmBox('Save changes to this entry?',pd.map(esc).concat(['Account balances update to match']),'Save changes',()=>{SHEET_OK=true;try{document.getElementById('aSave').click()}finally{SHEET_OK=false}});return}
       {const nt=Object.assign({},t,{amount:v,date:A.date,acct:A.acct});const g=guardTx([nt],[t]);if(g){toast(g);return}
-        if(t.kind==='expense'&&cat(A.cat).type==='monthly'){const M=A.date.slice(0,7),same=t.cat===A.cat&&t.date.slice(0,7)===M,lf=r2(catLeft(cat(A.cat),M)+(same?t.amount:0));if(v>Math.max(0,lf)+0.004&&!(same&&v<=t.amount)){toast(`That would put ${cat(A.cat).name} ${money(v-Math.max(0,lf),true)} over. Move budget into it first (Spending → Move budget).`);return}}}
+        if(t.kind==='expense'&&cat(A.cat).type==='monthly'){const M=A.date.slice(0,7),same=t.cat===A.cat&&t.date.slice(0,7)===M,lf=r2(catLeft(cat(A.cat),M)+(same?t.amount:0));if(v>Math.max(0,lf)+0.004&&!(same&&v<=t.amount)){toast(`That would put ${cat(A.cat).name} ${money(v-Math.max(0,lf),true)} over. Move money into it first (Spending → Move between lines).`);return}}}
       applyTx(t,-1);Object.assign(t,{amount:v,date:A.date,acct:A.acct});
       if(t.kind==='expense'){t.cat=A.cat;t.vendor=A.vendor.trim()||'Purchase'}
       if(t.kind==='income'){t.vendor=A.vendor.trim()||'Income';if(A.src==='side')t.src='side';else delete t.src}
@@ -3209,14 +3210,14 @@ document.getElementById('sheet').addEventListener('click',e=>{
         if(short>0.004){
           const src=liveCats().filter(x=>x.type==='monthly'&&x.id!==c0.id).map(x=>({x,left:catLeft(x,M)})).filter(o=>o.left>0.004).sort((a,b)=>b.left-a.left);
           const tot=r2(src.reduce((a,o)=>a+o.left,0));
-          if(tot<short-0.004){toast(`${c0.name} ${lf<0?'is already over':'has '+money(lf,true)+' left'} and other categories only have ${money(tot,true)} to move. Lower the amount or raise a budget in Settings.`);return}
+          if(tot<short-0.004){confirmBox(`${esc(c0.name)} ${lf<0?'is already '+money(-lf,true)+' over':'only has '+money(Math.max(0,lf),true)+' in it'}`,[`Other lines only have ${money(tot,true)} to move, so this ${money(v,true)} purchase will put ${esc(c0.name)} ${money(r2(v-lf),true)} over`,'You can refill it or use Cover on the dashboard later'],'Log it anyway',()=>{SHEET_OK=true;try{document.getElementById('aSave').click()}finally{SHEET_OK=false}});return}
           let need=short;const rows=src.map(o=>{const vv=r2(Math.min(need,o.left));need=r2(need-vv);return {id:o.x.id,label:o.x.name,max:o.left,value:vv>0?vv:''}});
-          confirmBox(lf<0?`${esc(c0.name)} is already ${money(-lf,true)} over`:`${esc(c0.name)} only has ${money(lf,true)} left`,[lf<0?`This ${money(v,true)} purchase plus the ${money(-lf,true)} already over needs ${money(short,true)} moved in`:`This ${money(v,true)} purchase needs ${money(short,true)} more`,'Move it from other categories first, so nothing goes over',`For ${monthName(mDate(M))} only`],'Move and log it',(x1,x2,mv)=>{
+          confirmBox(lf<0?`${esc(c0.name)} is already ${money(-lf,true)} over`:`${esc(c0.name)} only has ${money(lf,true)} in it`,[lf<0?`This ${money(v,true)} purchase plus the ${money(-lf,true)} already over needs ${money(short,true)} moved in`:`This ${money(v,true)} purchase needs ${money(short,true)} more`,'Move it from other lines first, so nothing goes over'],'Move and log it',(x1,x2,mv)=>{
             const parts=Object.entries(mv||{}).filter(([,n])=>n>0);const got=r2(parts.reduce((a,[,n])=>a+n,0));
             for(const [fid,n] of parts){if(n>catLeft(cat(fid),M)+0.004){toast(`${cat(fid).name} only has ${money(catLeft(cat(fid),M),true)} left`);return}}
             if(got<short-0.004){toast(`Move at least ${money(short,true)} to cover it`);return}
             const m=S.adj[M]=S.adj[M]||{};parts.forEach(([fid,n])=>{m[fid]=r2((m[fid]||0)-n);m[c0.id]=r2((m[c0.id]||0)+n)});MEMO=null;
-            logIt(['Moved '+money(got,true)+' to '+c0.name+' for '+monthName(mDate(M))+' from '+parts.map(([fid,n])=>cat(fid).name+' '+money(n,true)).join(', ')]);
+            logIt(['Moved '+money(got,true)+' to '+c0.name+' from '+parts.map(([fid,n])=>cat(fid).name+' '+money(n,true)).join(', ')]);
             SHEET_OK=true;try{document.getElementById('aSave').click()}finally{SHEET_OK=false}},{multi:{label:'Move from',rows,need:short}});
           return}}
       if(!LOW_OK&&lowBalanceCheck(v))return;
